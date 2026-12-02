@@ -8,10 +8,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/fanyuan1/wealthfolio-plaid-importer.git"
+    "url": "git+https://github.com/jasonfanyuan/wealthfolio-plaid-importer.git"
   },
-  "homepage": "https://github.com/fanyuan1/wealthfolio-plaid-importer#readme",
-  "bugs": "https://github.com/fanyuan1/wealthfolio-plaid-importer/issues",
+  "homepage": "https://github.com/jasonfanyuan/wealthfolio-plaid-importer#readme",
+  "bugs": "https://github.com/jasonfanyuan/wealthfolio-plaid-importer/issues",
   "scripts": {
     "build": "vite build",
     "dev": "vite build --watch",
@@ -55,7 +55,7 @@
     "husky": "^9.1.7",
     "knip": "^6.47.0",
     "lint-staged": "^17.6.1",
-    "lints": "github:fanyuan1/lints#v0.5.1",
+    "lints": "github:jasonfanyuan/lints#v0.5.1",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "typescript": "^5.9.2",

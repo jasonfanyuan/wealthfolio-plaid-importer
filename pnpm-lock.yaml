@@ -52,8 +52,8 @@ importers:
         specifier: ^17.6.1
         version: 17.6.1
       lints:
-        specifier: github:fanyuan1/lints#v0.5.1
-        version: https://codeload.github.com/fanyuan1/lints/tar.gz/7f50ee4bb5fcc7fe0678c2b5b4449f4e97d70ac9(eslint@10.15.0(jiti@2.7.0))(typescript@5.9.3)
+        specifier: github:jasonfanyuan/lints#v0.5.1
+        version: https://codeload.github.com/jasonfanyuan/lints/tar.gz/7f50ee4bb5fcc7fe0678c2b5b4449f4e97d70ac9(eslint@10.15.0(jiti@2.7.0))(typescript@5.9.3)
       react:
         specifier: ^19.2.4
         version: 19.3.1
@@ -1777,8 +1777,8 @@ packages:
     engines: {node: '>=22.22.1'}
     hasBin: true
 
-  lints@https://codeload.github.com/fanyuan1/lints/tar.gz/7f50ee4bb5fcc7fe0678c2b5b4449f4e97d70ac9:
-    resolution: {gitHosted: true, tarball: https://codeload.github.com/fanyuan1/lints/tar.gz/7f50ee4bb5fcc7fe0678c2b5b4449f4e97d70ac9}
+  lints@https://codeload.github.com/jasonfanyuan/lints/tar.gz/7f50ee4bb5fcc7fe0678c2b5b4449f4e97d70ac9:
+    resolution: {gitHosted: true, tarball: https://codeload.github.com/jasonfanyuan/lints/tar.gz/7f50ee4bb5fcc7fe0678c2b5b4449f4e97d70ac9}
     version: 0.5.1
     hasBin: true
     peerDependencies:
@@ -3924,7 +3924,7 @@ snapshots:
     optionalDependencies:
       yaml: 2.9.1
 
-  lints@https://codeload.github.com/fanyuan1/lints/tar.gz/7f50ee4bb5fcc7fe0678c2b5b4449f4e97d70ac9(eslint@10.15.0(jiti@2.7.0))(typescript@5.9.3):
+  lints@https://codeload.github.com/jasonfanyuan/lints/tar.gz/7f50ee4bb5fcc7fe0678c2b5b4449f4e97d70ac9(eslint@10.15.0(jiti@2.7.0))(typescript@5.9.3):
     dependencies:
       '@typescript-eslint/eslint-plugin': 8.73.0(@typescript-eslint/parser@8.73.0(eslint@10.15.0(jiti@2.7.0))(typescript@5.9.3))(eslint@10.15.0(jiti@2.7.0))(typescript@5.9.3)
       '@typescript-eslint/parser': 8.73.0(eslint@10.15.0(jiti@2.7.0))(typescript@5.9.3)
