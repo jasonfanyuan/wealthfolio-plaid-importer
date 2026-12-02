@@ -15,7 +15,7 @@ Network access is limited to Plaid and Yahoo Finance (prices Plaid doesn't send)
 
 ## Install
 
-1. Download `plaid-importer-<version>.zip` from the [latest release](https://github.com/fanyuan1/wealthfolio-plaid-importer/releases/latest), or build it yourself (`pnpm install && pnpm bundle`; see [docs/GUIDE.md](docs/GUIDE.md)).
+1. Download `plaid-importer-<version>.zip` from the [latest release](https://github.com/jasonfanyuan/wealthfolio-plaid-importer/releases/latest), or build it yourself (`pnpm install && pnpm bundle`; see [docs/GUIDE.md](docs/GUIDE.md)).
 2. Settings → Add-ons → Install from file. Approve the permissions.
 
 To update, install the zip from the newer release. See the [changelog](CHANGELOG.md).
