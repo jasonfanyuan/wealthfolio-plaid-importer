@@ -51,6 +51,7 @@ export function mapBankTransaction(t: PlaidTransaction, accountKind: string, def
     accountId: t.account_id, plaidId: t.transaction_id, date: t.date, activityType: atype,
     currency: t.iso_currency_code || t.unofficial_currency_code || defaultCurrency,
     amount: amount.abs(), subtype, description: t.merchant_name || t.name || "",
+    payee: t.merchant_name || null, statementText: t.name || t.merchant_name || "",
     category: flow.hint ? null : detailed || primary || null, transferHint: flow.hint,
   });
 }

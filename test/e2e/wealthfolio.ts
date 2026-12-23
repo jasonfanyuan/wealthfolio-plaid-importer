@@ -19,10 +19,11 @@ const HOSTS = read("manifest.json", readJson("manifest.json"),
   shape<{ network: { allowedHosts: string[] } }>({ network: shape<{ allowedHosts: string[] }>({ allowedHosts: arrayOf(isString) }) })).network.allowedHosts;
 
 type WfAccount = { id: string; name: string; accountType: string; currency: string };
-type WfActivity = { id: string; accountId: string; activityType: string; amount: string | number | null; date: string; comment?: string | null; quantity?: string | number | null; isUserModified?: boolean; unitPrice?: string | number | null; metadata?: Record<string, unknown> | null | undefined };
+type WfActivity = { id: string; accountId: string; activityType: string; amount: string | number | null; date: string; comment?: string | null; description?: string | null | undefined; quantity?: string | number | null; isUserModified?: boolean; unitPrice?: string | number | null; metadata?: Record<string, unknown> | null | undefined };
 const isWfAccount = shape<WfAccount>({ id: isString, name: isString, accountType: isString, currency: isString });
 const isWfActivity = shape<WfActivity>({ id: isString, accountId: isString, activityType: isString,
   amount: (v): v is string | number | null => v === null || isString(v) || isNumber(v), date: isString, comment: nullable(isString),
+  description: nullable(isString),
   quantity: optional((v): v is string | number | null => v === null || isString(v) || isNumber(v)), isUserModified: optional(isBoolean),
   unitPrice: optional((v): v is string | number | null => v === null || isString(v) || isNumber(v)), metadata: nullable(isRecord) });
 const isActivityPage = shape<{ data: WfActivity[] }>({ data: arrayOf(isWfActivity) });

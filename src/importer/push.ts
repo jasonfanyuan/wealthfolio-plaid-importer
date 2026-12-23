@@ -16,6 +16,8 @@ export interface ImportRow {
   activityType: string;
   currency: string;
   comment?: string;
+  payee?: string;
+  description?: string;
   symbol?: string;
   instrumentType?: string;
   quantity?: number;
@@ -65,6 +67,7 @@ export function toImportRow(a: Activity, wfAccountId: string, line: number): Imp
     ...(quantity !== null && { quantity }), ...(unitPrice !== null && { unitPrice }), ...(amount !== null && { amount }),
     ...(fee !== null && { fee }), ...(tax !== null && { tax }), ...(a.subtype !== null && { subtype: a.subtype }),
     ...(a.isExternal && { isExternal: true }),
+    ...(a.payee !== null && { payee: a.payee }), ...(a.statement !== null && { description: a.statement }),
   };
   if (a.quoteManual) {
     row.quoteMode = "MANUAL";

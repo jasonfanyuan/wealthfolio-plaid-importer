@@ -2,7 +2,7 @@ import { take } from "../take";
 import { entryAt, itemAt, required, valueAt } from "../../src/importer";
 import { describe, expect, test } from "vitest";
 import {
-  Activity, D, type Dec, INCOME, SPENDING, biltPassthrough, convert, entry, fixSplitPrices, holdingsBySymbol, hkey, mapBankTransaction,
+  Activity, D, type Dec, INCOME, SPENDING, biltPassthrough, convert, entry, fixSplitPrices, holdingsBySymbol, hkey, mapBankTransaction, toImportRow,
   mapCategory, mapInvestmentTransactions, matchTransfers, openingActivities, positions,
   rebases, reconcile, resolve, resolveSplits, yahooSymbol, type PlaidInvestmentTransaction, type PlaidSecurity, type PlaidTransaction,
   type Scaled, type SecurityOverride,
@@ -460,4 +460,12 @@ describe("todoGroups", () => {
     expect(g.map((x) => [x.heading, x.count, x.items.length])).toEqual([["Price lookup", 0, 0], ["Securities without a ticker", 1, 1], ["Kept as they are in Wealthfolio", 1, 1]]);
     expect(itemAt(g, 1).text).toMatch(/Sync → Securities/);
   });
+});
+
+test("a bank row carries the merchant as payee and the statement text, which stays unique per row", () => {
+  const map = (id: string) => required(mapBankTransaction({ transaction_id: id, account_id: "chk", date: "2026-01-12", amount: 30,
+    name: "VENMO PAYMENT 1234", merchant_name: "Venmo", pending: false }, "cash"), "mapped row");
+  const [first, second] = [toImportRow(map("v1"), "wf1", 1), toImportRow(map("v2"), "wf1", 2)];
+  expect([first.comment, first.payee, first.description]).toEqual(["Venmo · plaid:v1", "Venmo", "VENMO PAYMENT 1234 · plaid:v1"]);
+  expect(second.description).not.toBe(first.description);
 });

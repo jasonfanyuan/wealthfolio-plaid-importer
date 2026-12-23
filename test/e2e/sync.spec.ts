@@ -21,6 +21,16 @@ test("connect, create accounts, push, and push only what is new", async ({ addon
   expect(second.some((a) => (a.comment ?? "").includes("plaid:tx_lunch"))).toBe(true);
 });
 
+test("identical purchases on one day are all imported, with their statement text", async ({ addon, plaid, wealthfolioVersion }) => {
+  const coffee = itemAt(plaid.transactions, 1);
+  plaid.transactions.push({ ...coffee, transaction_id: "tx_twin" });
+  await addon.firstPush();
+  const rows = await wf.activities();
+  const twins = ["tx_coffee", "tx_twin"].map((id) => required(rows.find((a) => (a.comment ?? "").includes(`plaid:${id}`)), id));
+  const keepsText = !wealthfolioVersion.startsWith("3.12.");
+  expect(twins.map((a) => a.description ?? null)).toEqual(["tx_coffee", "tx_twin"].map((id) => (keepsText ? `${String(coffee.name)} · plaid:${id}` : null)));
+});
+
 test("shares contributed to a plan arrive marked external", async ({ addon, plaid }) => {
   plaid.investments.push({ ...itemAt(plaid.investments, 0), investment_transaction_id: "inv_plan", subtype: "contribution",
     amount: 100, quantity: 1, price: 100, name: "Plan Contribution" });

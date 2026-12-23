@@ -1,7 +1,7 @@
 {
   "id": "plaid-importer",
   "name": "Plaid Importer",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "description": "Import bank, card and brokerage data from Plaid: transactions, trades, holdings, transfers and spending categories.",
   "author": "jasonfanyuan",
   "main": "dist/addon.js",

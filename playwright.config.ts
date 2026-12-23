@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 import { dockerRunning, type WealthfolioOptions } from "./test/e2e/wealthfolio";
 
 const MINIMUM_WEALTHFOLIO = "3.12.0";
-const NEWEST_WEALTHFOLIO = "3.13.1";
+const NEWEST_WEALTHFOLIO = "3.14.0";
 
 process.env.E2E_DOCKER ??= dockerRunning() ? "1" : "0";
 

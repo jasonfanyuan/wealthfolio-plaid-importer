@@ -2,6 +2,18 @@
 
 Versions follow [semantic versioning](https://semver.org).
 
+## 0.2.0 - 2026-12-22
+
+Tested with Wealthfolio 3.12.0 and 3.14.0.
+
+### Added
+
+- Bank and card rows carry Plaid's merchant name as the payee and the bank's own text as the description. Wealthfolio 3.14 shows them and uses the payee for recurring payments. Older versions ignore them. Rows already pushed do not change.
+
+### Fixed
+
+- On Connections, Reconnect and Add products scroll up to the login link, so it is clear that you need to open it.
+
 ## 0.1.4 - 2026-11-27
 
 Tested with Wealthfolio 3.12.0 and 3.13.1.

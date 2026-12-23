@@ -49,6 +49,7 @@ function createFor(r: ImportRow, c: ActivityImport | undefined): { failed: strin
     subtype: r.subtype ?? null, activityDate: r.date, ...(r.symbol && { asset: assetFor(r, c) }),
     quantity: r.quantity ?? null, unitPrice: r.unitPrice ?? null, amount: r.amount ?? null, currency: r.currency || "USD",
     fee: r.fee ?? null, tax: r.tax ?? null, comment: r.comment ?? null,
+    ...(r.payee && { payee: r.payee }), ...(r.description && { description: r.description }),
     ...(r.isExternal && { metadata: { flow: { is_external: true } } }),
   } };
 }

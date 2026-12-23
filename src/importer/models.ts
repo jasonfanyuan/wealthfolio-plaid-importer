@@ -21,6 +21,8 @@ export interface ActivityInit {
   tax?: Dec | null;
   subtype?: string | null;
   description?: string;
+  payee?: string | null;
+  statementText?: string;
   category?: string | null;
   transferHint?: boolean;
   isExternal?: boolean;
@@ -49,6 +51,8 @@ export class Activity {
   tax: Dec | null = null;
   subtype: string | null = null;
   description = "";
+  payee: string | null = null;
+  statementText = "";
   category: string | null = null;
   transferHint = false;
   isExternal = false;
@@ -67,6 +71,10 @@ export class Activity {
 
   get comment(): string {
     return `${this.description} · plaid:${this.plaidId}`.replace(/^[ ·]+|[ ·]+$/g, "");
+  }
+
+  get statement(): string | null {
+    return this.statementText ? `${this.statementText} · plaid:${this.plaidId}` : null;
   }
 
   get isCashOnly(): boolean {

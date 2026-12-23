@@ -213,6 +213,8 @@ function LinkWait({ engine, link, onDone, onCancel }: { engine: Engine; link: Pe
   const [state, setState] = useState<{ kind: 'waiting' | 'exited' | 'expired'; message?: string }>({ kind: 'waiting' });
   const busy = useRef(false);
   const finished = useRef(false);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => { panel.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, []);
   const check = useCallback(async () => {
     if (busy.current || finished.current) return;
     if (Date.now() - link.started > LINK_MS) { setState({ kind: 'expired' }); return; }
@@ -247,7 +249,7 @@ function LinkWait({ engine, link, onDone, onCancel }: { engine: Engine; link: Pe
     );
   }
   return (
-    <div className="bg-muted/40 flex flex-col gap-3 rounded-lg border p-4">
+    <div ref={panel} className="bg-muted/40 flex flex-col gap-3 rounded-lg border p-4">
       <div className="flex items-center gap-2 font-medium">
         <Spin on />
         Waiting for you to finish on Plaid…
