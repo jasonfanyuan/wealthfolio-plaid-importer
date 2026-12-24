@@ -2,9 +2,13 @@
 
 Versions follow [semantic versioning](https://semver.org).
 
-## 0.2.0 - 2026-12-22
+## 0.2.0 - 2026-12-23
 
 Tested with Wealthfolio 3.12.0 and 3.14.0.
+
+### Removed
+
+- Daily sync, the old step 5. Nothing pulls or pushes on its own. Run **Dry run** and **Push to Wealthfolio** on Sync. Reload open Wealthfolio tabs after you update, so the old timer stops. A ratio change of 5% or less now waits for you too.
 
 ### Added
 

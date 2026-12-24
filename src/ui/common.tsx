@@ -9,7 +9,7 @@ export const host: { ctx?: AddonContext | undefined; engine?: Engine | undefined
 
 export const TITLE = 'Plaid Importer';
 export const KEYS_URL = 'https://dashboard.plaid.com/developers/keys';
-export type Step = 'setup' | 'connections' | 'accounts' | 'sync' | 'daily' | 'backup';
+export type Step = 'setup' | 'connections' | 'accounts' | 'sync' | 'backup';
 export const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function useBusy() {
@@ -86,7 +86,7 @@ export function CopyLink({ url, hint = true }: { url: string; hint?: boolean }) 
 
 type State = Progress['state'];
 
-export function StateIcon({ state, size = 'h-4 w-4' }: { state: State; size?: string }) {
+function StateIcon({ state, size = 'h-4 w-4' }: { state: State; size?: string }) {
   if (state === 'running') return <Icons.Spinner className={`text-muted-foreground ${size} shrink-0 animate-spin`} />;
   if (state === 'done') return <Icons.CheckCircle className={`${size} shrink-0 text-green-600`} />;
   if (state === 'warn') return <Icons.AlertTriangle className={`${size} shrink-0 text-amber-600`} />;

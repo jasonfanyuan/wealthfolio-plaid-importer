@@ -1,5 +1,7 @@
 # 0035 — D34: Daily sync
 
+Replaced by [0067](0067-no-daily-sync.md).
+
 ## Context
 Wealthfolio must be open to receive data anyway (2026-11-07). Addon storage syncs to paired devices, so a synced switch would run the sync on both, and both would push the same rows (2026-11-09). Two open copies, such as two browser tabs on one server, could both run it (2026-11-09). A change saved mid-run was overwritten by the run's own saves (2026-11-09)
 

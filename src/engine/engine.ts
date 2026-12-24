@@ -1,27 +1,17 @@
 import { errText, required, valueAt, accountLabel, accountNames, plural, cryptoSymbol, isCrypto, isCurrency, type AccountCfg, BLOCKING_ITEM_ERRORS, PlaidError, RECONNECT_DETAIL, accountName, type OnProgress, type Progress, assignCategories, Closes, D, discoverAccounts, entry, fetchItems, type FetchResult, type Adoption, type Existing, findAdoptions, forgetEmptied, matchById, holdsSecurities, jointCopies, planLinks, type HttpGet, jointOwners, addDays, HISTORY_DAYS, MemoryLedger, Plaid, type PlaidEnv, plan, type Plan, push, type PushStats, rebases, reportedPrice, resolve, type SecurityOverride, type HoldingsData, type InvestmentData, type LinkSession, type PlaidInstitution, type PlaidSecurity, type HoldingsItem, todoReport, type Token, type Track, trackedIds, type Transport, uncategorized, WF_TYPE, withPrices, yahooFetch, type Held, type HeldRow, holdingsReviews, describeChange, rememberRatio, type Activity, isOpening, isProtected, keepProtected, type LedgerRow, missingProducts } from '../importer';
-import { type Api, type AutoRun, type Daily, type ItemMeta, type RunRecord, Store } from './store';
+import { type Api, type ItemMeta, Store } from './store';
 import { type Backup, type BackupItem, type BackupKind, isBackup } from './backup';
 import { SdkWriter } from './writer';
 
-export type { AutoRun, Daily, RunRecord } from './store';
 export type { Progress } from '../importer';
 export type { BackupKind } from './backup';
 
 const today = () => new Date().toISOString().slice(0, 10);
-const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const RETRY_MS = 2 * 3600_000;
-const RUNS_KEPT = 7;
-const LOCK_MS = 30 * 60_000;
-const LOCK_SETTLE_MS = 2000;
 const PULL_REUSE_MS = 15 * 60_000;
 const REFRESH_MS = 24 * 3600_000;
-export const DEFAULT_DAILY: Daily = { on: false, time: "07:00" };
-const minutes = (hhmm: string) => { const [h = 0, m = 0] = hhmm.split(":").map(Number); return h * 60 + (m || 0); };
-const AUTO_RATIO_LIMIT = 0.05;
 const BACKUP_FORMAT = "plaid-importer-backup";
 const NOT_A_BACKUP = "This is not a Plaid Importer backup. Make one in Backup.";
 const NO_HOSTED_LINK = "Plaid returned no hosted link. Ask Plaid support to enable Hosted Link for your account.";
-const DAILY_RUNNING = "The daily sync is running. Wait for it to finish.";
 const NEEDS_CONSENT = "ADDITIONAL_CONSENT_REQUIRED";
 const NOT_READY = "PRODUCT_NOT_READY";
 const union = <T,>(...lists: Iterable<T>[]): T[] => [...new Set(lists.flatMap((l) => [...l]))];
@@ -51,23 +41,8 @@ export class Engine {
   pendingLink?: { url: string; linkToken: string; owner: string; itemId?: string | undefined; adding?: boolean; started: number } | undefined;
   lastLinked?: (LinkCheck & { state: "done"; reconnect: boolean }) | undefined;
   private pulled?: { key: string; fetched: FetchResult };
-  lockSettleMs = LOCK_SETTLE_MS;
   constructor(private api: Api) {
     this.store = new Store(api);
-  }
-
-  private writing = 0;
-  private doneDay?: string | undefined;
-  get busy() { return this.writing > 0 || Object.values(this.tasks).some((t) => t?.running); }
-
-  private async write<T>(fn: () => Promise<T>): Promise<T> {
-    if (this.tasks.daily?.running) throw new Error(DAILY_RUNNING);
-    this.writing++;
-    try {
-      return await fn();
-    } finally {
-      this.writing--;
-    }
   }
 
   private async editAccounts<T>(fn: (cfg: Record<string, AccountCfg>, env: PlaidEnv) => T | Promise<T>): Promise<T> {
@@ -101,7 +76,6 @@ export class Engine {
 
   async task<T>(key: string, label: string, fn: (io: { log: (m: string) => void; progress: OnProgress }) => Promise<T>): Promise<T> {
     if (this.tasks[key]?.running) throw new Error("This is still running. Wait for it to finish.");
-    if (key !== "daily" && this.tasks.daily?.running) throw new Error(DAILY_RUNNING);
     let t: Task = { label, running: true, progress: [], log: [] };
     const set = (p: Partial<Task>) => { t = { ...t, ...p }; this.tasks[key] = t; this.emit(); };
     set({});
@@ -122,13 +96,12 @@ export class Engine {
     return new Plaid({ clientId: k.clientId, secret: k.secret }, env, brokerTransport(this.api));
   }
 
-  setEnv(env: PlaidEnv) {
-    this.doneDay = undefined;
-    return this.write(async () => this.store.saveSettings({ ...(await this.store.settings()), env }));
+  async setEnv(env: PlaidEnv) {
+    return this.store.saveSettings({ ...(await this.store.settings()), env });
   }
 
   saveKeys(env: PlaidEnv, clientId: string, secret: string) {
-    return this.write(() => this.store.saveKeys(env, clientId, secret));
+    return this.store.saveKeys(env, clientId, secret);
   }
 
   async checkKeys(): Promise<void> {
@@ -141,10 +114,8 @@ export class Engine {
 
 
   async connectSandbox(owner: string, institutionId = "ins_109508", products = ["transactions", "investments"]) {
-    return this.write(async () => {
-      const plaid = await this.plaid();
-      return this.finishLink(plaid, await plaid.sandboxPublicToken(institutionId, products), { owner, products });
-    });
+    const plaid = await this.plaid();
+    return this.finishLink(plaid, await plaid.sandboxPublicToken(institutionId, products), { owner, products });
   }
 
   async startHostedLink(owner: string): Promise<{ url: string; linkToken: string }> {
@@ -155,14 +126,13 @@ export class Engine {
   }
 
   async checkHostedLink(owner: string, linkToken: string): Promise<LinkCheck> {
-    if (this.tasks.daily?.running) return { state: "waiting" };
     const plaid = await this.plaid();
     const sessions = await plaid.linkTokenGet(linkToken);
     for (const s of sessions) {
       const add = s.results?.item_add_results?.[0] ?? s.on_success;
       const pt = add?.public_token;
       if (pt) {
-        const itemId = await this.write(() => this.finishLink(plaid, pt, { owner, products: add.products ?? ["transactions", "investments"], institution: add.institution }));
+        const itemId = await this.finishLink(plaid, pt, { owner, products: add.products ?? ["transactions", "investments"], institution: add.institution });
         return this.linked(itemId);
       }
     }
@@ -170,18 +140,15 @@ export class Engine {
   }
 
   async checkReconnect(itemId: string, linkToken: string, adding = false): Promise<LinkCheck> {
-    if (this.tasks.daily?.running) return { state: "waiting" };
     const plaid = await this.plaid();
     const sessions = await plaid.linkTokenGet(linkToken);
     if (sessions.some((s) => s.on_success || s.results)) {
-      await this.write(async () => {
-        await this.markReconnect([], [itemId]);
-        if (adding) {
-          const refused = await this.tryProducts(itemId);
-          if (refused.length) throw new Error(`Plaid still has no consent for ${refused.join(", ")}.`);
-        }
-        await this.refreshAccounts(itemId, false);
-      });
+      await this.markReconnect([], [itemId]);
+      if (adding) {
+        const refused = await this.tryProducts(itemId);
+        if (refused.length) throw new Error(`Plaid still has no consent for ${refused.join(", ")}.`);
+      }
+      await this.refreshAccounts(itemId, false);
       return this.linked(itemId);
     }
     return exited(sessions);
@@ -205,11 +172,8 @@ export class Engine {
   }
 
   async addProducts(itemId: string): Promise<{ url: string; linkToken: string } | undefined> {
-    const refused = await this.write(async () => {
-      const r = await this.tryProducts(itemId);
-      if (!r.length) await this.refreshAccounts(itemId, false);
-      return r;
-    });
+    const refused = await this.tryProducts(itemId);
+    if (!refused.length) await this.refreshAccounts(itemId, false);
     if (!refused.length) return undefined;
     const { env } = await this.store.settings();
     const meta = valueAt(await this.store.items(env), itemId);
@@ -259,60 +223,54 @@ export class Engine {
   }
 
   async setOwner(itemId: string, owner: string) {
-    return this.write(async () => {
-      const o = owner.trim().toUpperCase();
-      if (!/^[A-Z]{1,4}$/.test(o)) throw new Error("Type 1 to 4 letters, for example AB.");
-      const { env } = await this.store.settings();
-      const items = await this.store.items(env);
-      if (!items[itemId]) throw new Error("Unknown connection.");
-      items[itemId] = { ...items[itemId], owner: o };
-      await this.store.saveItems(env, items);
-      await this.editAccounts((cfg) => {
-        for (const [aid, c] of Object.entries(cfg)) {
-          if (c.item_id !== itemId) continue;
-          c.owner = o;
-          if (c.wealthfolio_account_id) continue;
-          const taken = new Set(Object.entries(cfg).filter(([id]) => id !== aid).map(([, x]) => String(x.name)));
-          c.name = accountName({ owner: o, institution: c.institution ?? valueAt(items, itemId).institution_name, plaidName: c.plaid_name, mask: c.mask }, taken);
-        }
-      });
+    const o = owner.trim().toUpperCase();
+    if (!/^[A-Z]{1,4}$/.test(o)) throw new Error("Type 1 to 4 letters, for example AB.");
+    const { env } = await this.store.settings();
+    const items = await this.store.items(env);
+    if (!items[itemId]) throw new Error("Unknown connection.");
+    items[itemId] = { ...items[itemId], owner: o };
+    await this.store.saveItems(env, items);
+    await this.editAccounts((cfg) => {
+      for (const [aid, c] of Object.entries(cfg)) {
+        if (c.item_id !== itemId) continue;
+        c.owner = o;
+        if (c.wealthfolio_account_id) continue;
+        const taken = new Set(Object.entries(cfg).filter(([id]) => id !== aid).map(([, x]) => String(x.name)));
+        c.name = accountName({ owner: o, institution: c.institution ?? valueAt(items, itemId).institution_name, plaidName: c.plaid_name, mask: c.mask }, taken);
+      }
     });
   }
 
   async removeItem(itemId: string) {
-    return this.write(async () => {
-      const { env } = await this.store.settings();
-      await this.store.saveItems(env, without(await this.store.items(env), itemId));
-      const cfg = await this.store.accounts(env);
-      await this.store.saveAccounts(env, Object.fromEntries(Object.entries(cfg).filter(([, c]) => c.item_id !== itemId)));
-      await this.store.deleteToken(itemId);
-    });
+    const { env } = await this.store.settings();
+    await this.store.saveItems(env, without(await this.store.items(env), itemId));
+    const cfg = await this.store.accounts(env);
+    await this.store.saveAccounts(env, Object.fromEntries(Object.entries(cfg).filter(([, c]) => c.item_id !== itemId)));
+    await this.store.deleteToken(itemId);
   }
 
   async addToken(owner: string, accessToken: string): Promise<string> {
-    return this.write(async () => {
-      const tok = accessToken.trim();
-      const m = /^access-(sandbox|development|production)-[0-9a-f-]{36}$/.exec(tok);
-      if (!m) throw new Error("An access token looks like access-production-1a2b3c4d-…, 36 characters after the second dash.");
-      const { env } = await this.store.settings();
-      if (m[1] !== env) throw new Error(`This is a ${m[1]} token, but the addon is in ${env}. Switch it in Setup first.`);
-      if (!/^[A-Za-z]{1,4}$/.test(owner.trim())) throw new Error("Type the owner's initials, for example AB.");
-      const plaid = await this.plaid();
-      const item = await plaid.item(tok).catch((e: unknown) => {
-        if (e instanceof PlaidError && e.code === "INVALID_RESPONSE") throw new Error("Plaid did not accept this token.");
-        throw e;
-      });
-      const items = await this.store.items(env);
-      const insId = item.institution_id;
-      const name = items[item.item_id]?.institution_name ?? (await institutionName(plaid, insId)) ?? "Bank";
-      await this.store.saveToken(item.item_id, tok);
-      items[item.item_id] = { ...items[item.item_id], owner: owner.trim().toUpperCase(), institution_name: name,
-        institution_id: insId, products: item.products ?? [], env, created: today() };
-      await this.store.saveItems(env, items);
-      await this.refreshAccounts(item.item_id);
-      await this.addMissingProducts(item.item_id);
-      return item.item_id;
+    const tok = accessToken.trim();
+    const m = /^access-(sandbox|development|production)-[0-9a-f-]{36}$/.exec(tok);
+    if (!m) throw new Error("An access token looks like access-production-1a2b3c4d-…, 36 characters after the second dash.");
+    const { env } = await this.store.settings();
+    if (m[1] !== env) throw new Error(`This is a ${m[1]} token, but the addon is in ${env}. Switch it in Setup first.`);
+    if (!/^[A-Za-z]{1,4}$/.test(owner.trim())) throw new Error("Type the owner's initials, for example AB.");
+    const plaid = await this.plaid();
+    const item = await plaid.item(tok).catch((e: unknown) => {
+      if (e instanceof PlaidError && e.code === "INVALID_RESPONSE") throw new Error("Plaid did not accept this token.");
+      throw e;
     });
+    const items = await this.store.items(env);
+    const insId = item.institution_id;
+    const name = items[item.item_id]?.institution_name ?? (await institutionName(plaid, insId)) ?? "Bank";
+    await this.store.saveToken(item.item_id, tok);
+    items[item.item_id] = { ...items[item.item_id], owner: owner.trim().toUpperCase(), institution_name: name,
+      institution_id: insId, products: item.products ?? [], env, created: today() };
+    await this.store.saveItems(env, items);
+    await this.refreshAccounts(item.item_id);
+    await this.addMissingProducts(item.item_id);
+    return item.item_id;
   }
 
   async backup(kind: BackupKind): Promise<string> {
@@ -353,28 +311,26 @@ export class Engine {
   }
 
   async restore(text: string, mode: "merge" | "overwrite" = "merge"): Promise<Restored> {
-    return this.write(async () => {
-      const { d, env } = await this.readBackup(text);
-      const over = mode === "overwrite";
-      const full = d.kind === "full";
-      const incoming = d.items ?? {};
-      const { items, removed } = await this.restoreItems(env, incoming, over);
-      const backed = d.accounts ?? {};
-      const here = await this.store.accounts(env);
-      const kept = Object.fromEntries(Object.entries(here).filter(([, c]) => items[c.item_id]));
-      await this.store.saveAccounts(env, over ? (full ? backed : kept) : { ...backed, ...here });
-      await this.store.saveSymbols(env, over && full ? (d.symbols ?? {}) : { ...(d.symbols ?? {}), ...(await this.store.symbols(env)) });
-      const out: Restored = { kind: d.kind, items: Object.keys(incoming).length, accounts: Object.keys(backed).length, rows: 0, ledger: "none", removed };
-      if (!full) return out;
-      const wf = new Set((await this.wealthfolioAccounts()).map((a) => a.id));
-      if (!Object.values(backed).some((c) => c.wealthfolio_account_id && wf.has(c.wealthfolio_account_id))) {
-        out.ledger = "other-wealthfolio";
-        return out;
-      }
-      out.rows = over ? await this.replaceLedger(env, d) : await this.mergeLedger(env, d);
-      out.ledger = "restored";
+    const { d, env } = await this.readBackup(text);
+    const over = mode === "overwrite";
+    const full = d.kind === "full";
+    const incoming = d.items ?? {};
+    const { items, removed } = await this.restoreItems(env, incoming, over);
+    const backed = d.accounts ?? {};
+    const here = await this.store.accounts(env);
+    const kept = Object.fromEntries(Object.entries(here).filter(([, c]) => items[c.item_id]));
+    await this.store.saveAccounts(env, over ? (full ? backed : kept) : { ...backed, ...here });
+    await this.store.saveSymbols(env, over && full ? (d.symbols ?? {}) : { ...(d.symbols ?? {}), ...(await this.store.symbols(env)) });
+    const out: Restored = { kind: d.kind, items: Object.keys(incoming).length, accounts: Object.keys(backed).length, rows: 0, ledger: "none", removed };
+    if (!full) return out;
+    const wf = new Set((await this.wealthfolioAccounts()).map((a) => a.id));
+    if (!Object.values(backed).some((c) => c.wealthfolio_account_id && wf.has(c.wealthfolio_account_id))) {
+      out.ledger = "other-wealthfolio";
       return out;
-    });
+    }
+    out.rows = over ? await this.replaceLedger(env, d) : await this.mergeLedger(env, d);
+    out.ledger = "restored";
+    return out;
   }
 
   private async restoreItems(env: PlaidEnv, incoming: NonNullable<Backup["items"]>, over: boolean): Promise<{ items: Record<string, ItemMeta>; removed: number }> {
@@ -418,27 +374,25 @@ export class Engine {
   }
 
   async refreshAccounts(itemId: string, identity = true): Promise<string[]> {
-    return this.write(async () => {
-      const plaid = await this.plaid();
-      const { env } = await this.store.settings();
-      const meta = valueAt(await this.store.items(env), itemId);
-      const tok = required(await this.store.token(itemId), `access token for ${itemId}`);
-      const products = (await plaid.item(tok)).products ?? meta.products ?? [];
-      const [accts, holdings, ident] = await Promise.all([
-        plaid.accounts(tok),
-        products.includes("investments") ? plaid.holdings(tok).catch(() => null) : null,
-        identity && products.includes("identity") ? plaid.identity(tok).catch(() => null) : null,
-      ]);
-      const tokInfo = { ...meta, products };
-      const added = await this.editAccounts((cfg) => discoverAccounts(cfg, { itemId, tok: tokInfo, accounts: accts }, holdsSecurities(accts, holdings), jointOwners(ident)));
-      const missing = await this.addableProducts(plaid, meta.institution_id, missingProducts(accts, products));
-      const items = await this.store.items(env);
-      if (items[itemId]) {
-        items[itemId] = { ...items[itemId], products, missing: missing.length ? missing : undefined, checked: new Date().toISOString() };
-        await this.store.saveItems(env, items);
-      }
-      return added;
-    });
+    const plaid = await this.plaid();
+    const { env } = await this.store.settings();
+    const meta = valueAt(await this.store.items(env), itemId);
+    const tok = required(await this.store.token(itemId), `access token for ${itemId}`);
+    const products = (await plaid.item(tok)).products ?? meta.products ?? [];
+    const [accts, holdings, ident] = await Promise.all([
+      plaid.accounts(tok),
+      products.includes("investments") ? plaid.holdings(tok).catch(() => null) : null,
+      identity && products.includes("identity") ? plaid.identity(tok).catch(() => null) : null,
+    ]);
+    const tokInfo = { ...meta, products };
+    const added = await this.editAccounts((cfg) => discoverAccounts(cfg, { itemId, tok: tokInfo, accounts: accts }, holdsSecurities(accts, holdings), jointOwners(ident)));
+    const missing = await this.addableProducts(plaid, meta.institution_id, missingProducts(accts, products));
+    const items = await this.store.items(env);
+    if (items[itemId]) {
+      items[itemId] = { ...items[itemId], products, missing: missing.length ? missing : undefined, checked: new Date().toISOString() };
+      await this.store.saveItems(env, items);
+    }
+    return added;
   }
 
   private async addableProducts(plaid: Plaid, institutionId: string | null | undefined, missing: string[]): Promise<string[]> {
@@ -513,17 +467,13 @@ export class Engine {
   }
 
   async setSync(accountId: string, on: boolean) {
-    return this.write(async () => {
-      await this.editAccounts((cfg) => { valueAt(cfg, accountId).skip = !on; });
-    });
+    await this.editAccounts((cfg) => { valueAt(cfg, accountId).skip = !on; });
   }
 
   async setSyncAll(on: boolean) {
-    return this.write(async () => {
-      await this.editAccounts((cfg) => {
-        for (const c of Object.values(cfg)) if (WF_TYPE[c.kind]) c.skip = !on;
-        if (on) for (const id of jointCopies(cfg)) valueAt(cfg, id).skip = true;
-      });
+    await this.editAccounts((cfg) => {
+      for (const c of Object.values(cfg)) if (WF_TYPE[c.kind]) c.skip = !on;
+      if (on) for (const id of jointCopies(cfg)) valueAt(cfg, id).skip = true;
     });
   }
 
@@ -541,44 +491,38 @@ export class Engine {
   }
 
   async unlinkAccount(accountId: string) {
-    return this.write(async () => {
-      if ((await this.pushedAccounts()).has(accountId)) throw new Error("Rows were already pushed to this account, so its link cannot change.");
-      await this.editAccounts((cfg) => {
-        valueAt(cfg, accountId).wealthfolio_account_id = null;
-        delete valueAt(cfg, accountId).match;
-      });
+    if ((await this.pushedAccounts()).has(accountId)) throw new Error("Rows were already pushed to this account, so its link cannot change.");
+    await this.editAccounts((cfg) => {
+      valueAt(cfg, accountId).wealthfolio_account_id = null;
+      delete valueAt(cfg, accountId).match;
     });
   }
 
   async setMatch(accountId: string, match: string | undefined) {
-    return this.write(async () => {
-      await this.editAccounts((cfg) => {
-        if (match === undefined) delete valueAt(cfg, accountId).match;
-        else valueAt(cfg, accountId).match = match;
-      });
+    await this.editAccounts((cfg) => {
+      if (match === undefined) delete valueAt(cfg, accountId).match;
+      else valueAt(cfg, accountId).match = match;
     });
   }
 
   async createAccounts(): Promise<number> {
-    return this.write(async () => {
-      return this.editAccounts(async (cfg) => {
-        const links = planLinks(cfg, await this.wealthfolioAccounts());
-        let n = 0;
-        for (const [aid, pick] of Object.entries(links)) {
-          const c = valueAt(cfg, aid);
-          if (pick) {
-            c.wealthfolio_account_id = pick;
-            continue;
-          }
-          const made = await this.api.accounts.create({
-            name: c.name, accountType: WF_TYPE[c.kind], group: c.owner || null, currency: c.currency || "USD",
-            accountNumber: c.mask || undefined, isDefault: false, isActive: true, trackingMode: "TRANSACTIONS",
-          });
-          c.wealthfolio_account_id = made.id;
-          n++;
+    return this.editAccounts(async (cfg) => {
+      const links = planLinks(cfg, await this.wealthfolioAccounts());
+      let n = 0;
+      for (const [aid, pick] of Object.entries(links)) {
+        const c = valueAt(cfg, aid);
+        if (pick) {
+          c.wealthfolio_account_id = pick;
+          continue;
         }
-        return n;
-      });
+        const made = await this.api.accounts.create({
+          name: c.name, accountType: WF_TYPE[c.kind], group: c.owner || null, currency: c.currency || "USD",
+          accountNumber: c.mask || undefined, isDefault: false, isActive: true, trackingMode: "TRANSACTIONS",
+        });
+        c.wealthfolio_account_id = made.id;
+        n++;
+      }
+      return n;
     });
   }
 
@@ -612,94 +556,7 @@ export class Engine {
   }
 
 
-  async autoSync(now = new Date()): Promise<RunRecord | null> {
-    if (this.busy || this.doneDay === localDay(now)) return null;
-    const s = await this.store.settings();
-    const daily = await this.store.daily(s);
-    if (!daily.on) return null;
-    if (now.getHours() * 60 + now.getMinutes() < minutes(daily.time)) return null;
-    const rec = await this.store.autoRun(s.env);
-    if (rec.done === localDay(now)) this.doneDay = rec.done;
-    if (rec.done === localDay(now) || (rec.tried && now.getTime() - Date.parse(rec.tried) < RETRY_MS)) return null;
-    return this.runDaily(now);
-  }
-
-  async runDaily(now = new Date()): Promise<RunRecord | null> {
-    if (this.tasks.daily?.running) return null;
-    if (this.busy) throw new Error("Something else is running. Wait for it to finish.");
-    const { env } = await this.store.settings();
-    const lock = await this.claimDaily(env, now);
-    if (!lock) return null;
-    try {
-      await this.store.saveAutoRun(env, { ...(await this.store.autoRun(env)), tried: now.toISOString() });
-      return await this.task("daily", "run", async (io) => {
-        const r = await this.daily(now, io.progress);
-        const rec: AutoRun = await this.store.autoRun(env);
-        await this.store.saveAutoRun(env, { ...rec, ...(r.totals ? { done: localDay(now) } : {}),
-          runs: [r, ...(rec.runs ?? [])].slice(0, RUNS_KEPT) });
-        if (r.totals) this.doneDay = localDay(now);
-        return r;
-      });
-    } finally {
-      if ((await this.store.dailyLock(env))?.id === lock) await this.store.saveDailyLock(env, null);
-    }
-  }
-
-  private async claimDaily(env: PlaidEnv, now: Date): Promise<string | null> {
-    const held = await this.store.dailyLock(env);
-    if (held && now.getTime() - Date.parse(held.at) < LOCK_MS) return null;
-    const id = Math.random().toString(36).slice(2);
-    await this.store.saveDailyLock(env, { id, at: now.toISOString() });
-    if (this.lockSettleMs) await new Promise((r) => setTimeout(r, this.lockSettleMs));
-    return (await this.store.dailyLock(env))?.id === id ? id : null;
-  }
-
-  async nextDaily(now = new Date()): Promise<Date | null> {
-    const s = await this.store.settings();
-    const [daily, rec] = await Promise.all([this.store.daily(s), this.store.autoRun(s.env)]);
-    return nextRun(daily, rec, now);
-  }
-
-  private async daily(now: Date, progress: OnProgress): Promise<RunRecord> {
-    const time = now.toISOString();
-    try {
-      const { d, big } = await this.applySmallRebases(await this.dryRun(() => {}, progress, true));
-      const blocked = dailyBlocker(d);
-      if (blocked) return { time, status: "stopped", goto: "sync", message: blocked };
-      const accounts = perAccount(d.plan, d.cfg);
-      const stats = await this.pushAndCategorize(d, () => {}, progress);
-      const totals = { new: stats.imported, updated: stats.updated, removed: stats.voided, categorized: stats.categorized, failed: stats.failed };
-      const notes = dailyNotes(d, stats, big);
-      if (d.plan.reviews.length) {
-        const left = await this.afterPush(d);
-        this.setView({ dry: left, stale: false, result: undefined, failed: stats.failures, refused: stats.refused });
-      }
-      const status = stats.failed || d.fetched.skipped.length ? "stopped" : "ok";
-      const goto = d.fetched.skipped.length ? "connections" : stats.failed || big.length || d.plan.reviews.length ? "sync" : undefined;
-      return { time, status, accounts, totals, goto, message: [summary(d.plan, d.fetched, stats), ...notes].join(". ") + "." };
-    } catch (e) {
-      return { time, status: "failed", message: errText(e) };
-    }
-  }
-
-
-  private async applySmallRebases(dry: DryRun): Promise<{ d: DryRun; big: string[] }> {
-    const big: string[] = [];
-    let applied = 0;
-    for (const r of dry.rebases) {
-      if (r.next && r.change !== null && Math.abs(r.change) <= AUTO_RATIO_LIMIT) {
-        await this.applySecurity(r.sid, r.name, { mode: "track", track: r.next });
-        applied++;
-      } else if (r.next) big.push(r.name);
-    }
-    return { d: applied ? await this.replan(dry) : dry, big };
-  }
-
-  setSecurity(sid: string, name: string, o: SecurityChoice): Promise<SecurityOverride> {
-    return this.write(() => this.applySecurity(sid, name, o));
-  }
-
-  private async applySecurity(sid: string, name: string, o: SecurityChoice): Promise<SecurityOverride> {
+  async setSecurity(sid: string, name: string, o: SecurityChoice): Promise<SecurityOverride> {
     const { env } = await this.store.settings();
     const symbols = await this.store.symbols(env);
     const before = { ...symbols };
@@ -803,20 +660,18 @@ export class Engine {
   }
 
   async retrack(symbol: string, accountIds: Set<string>): Promise<number> {
-    return this.write(async () => {
-      const { env } = await this.store.settings();
-      const state = await this.store.ledger(env);
-      const rows = [...state.rows.values()].filter((r) => r.symbol === symbol && accountIds.has(r.account_id) && !r.adopted);
-      const ids = rows.map((r) => r.wf_activity_id).filter((x): x is string => Boolean(x));
-      if (ids.length) await new SdkWriter(this.api, () => null).delete(ids);
-      state.forget(rows.map((r) => r.plaid_id), new Set(rows.map((r) => r.account_id)));
-      await this.store.saveLedger(env, state);
-      const remap = await this.store.remap(env);
-      remap.dropped = without(remap.dropped, symbol);
-      remap.full = union(remap.full, accountIds);
-      await this.store.saveRemap(env, remap);
-      return rows.length;
-    });
+    const { env } = await this.store.settings();
+    const state = await this.store.ledger(env);
+    const rows = [...state.rows.values()].filter((r) => r.symbol === symbol && accountIds.has(r.account_id) && !r.adopted);
+    const ids = rows.map((r) => r.wf_activity_id).filter((x): x is string => Boolean(x));
+    if (ids.length) await new SdkWriter(this.api, () => null).delete(ids);
+    state.forget(rows.map((r) => r.plaid_id), new Set(rows.map((r) => r.account_id)));
+    await this.store.saveLedger(env, state);
+    const remap = await this.store.remap(env);
+    remap.dropped = without(remap.dropped, symbol);
+    remap.full = union(remap.full, accountIds);
+    await this.store.saveRemap(env, remap);
+    return rows.length;
   }
 
 
@@ -1048,15 +903,6 @@ export class Engine {
   }
 }
 
-export function nextRun(daily: Daily, rec: AutoRun, now = new Date()): Date | null {
-  if (!daily.on) return null;
-  const m = minutes(daily.time);
-  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Math.floor(m / 60), m % 60);
-  if (rec.done === localDay(now)) at.setDate(at.getDate() + 1);
-  else if (at < now) return new Date(Math.max(now.getTime(), rec.tried ? Date.parse(rec.tried) + RETRY_MS : 0));
-  return at;
-}
-
 function unlearned(state: MemoryLedger, cfg: Record<string, AccountCfg>) {
   return [...state.rows.values()].filter((r) => r.category === undefined && !r.voided && r.wf_activity_id && !r.category_set
     && !r.pair_plaid_id && !cfg[r.account_id]?.skip && ["cash", "credit"].includes(cfg[r.account_id]?.kind ?? ""));
@@ -1155,24 +1001,6 @@ function heldRow(a: WfActivity): HeldRow {
     symbol: a.assetSymbol || null, quantity: a.quantity, unit_price: a.unitPrice, amount: a.amount, fee: a.fee, currency: a.currency };
 }
 
-function dailyBlocker(d: DryRun): string | null {
-  const open = d.adoptions.filter((a) => a.how !== "new").length;
-  if (open) return `${open} rows may already be in Wealthfolio. Review them in Sync.`;
-  const review = d.securities.filter((s) => s.review).length;
-  if (review) return `${review} securities need review. Review them in Sync.`;
-  if (d.plan.moved.size) return "Pushed activities now map to another ticker, to cash or to Leave out. Fix it in Sync.";
-  return null;
-}
-
-function dailyNotes(d: DryRun, stats: PushStats, big: string[]): string[] {
-  const notes: string[] = [];
-  if (big.length) notes.push(`Ratio change to confirm in Sync: ${big.join(", ")}`);
-  if (stats.failed) notes.push(`${stats.failed} rows were not saved: ${stats.failures[0]}. Fix it in Sync`);
-  if (d.fetched.skipped.length) notes.push(`Reconnect in Connections: ${d.fetched.skipped.join(", ")}`);
-  if (d.plan.reviews.length) notes.push("See the to-do list in Sync");
-  return notes;
-}
-
 function pulledIds(items: FetchResult["items"]): Set<string> {
   return new Set(items.flatMap((d) => [...(d.holdings?.holdings ?? []), ...(d.inv?.investment_transactions ?? [])]
     .flatMap((x) => x.security_id ?? [])));
@@ -1201,19 +1029,6 @@ function exited(sessions: LinkSession[]): LinkCheck {
     }
   }
   return { state: "waiting" };
-}
-
-function perAccount(p: Plan, cfg: Record<string, AccountCfg>): NonNullable<RunRecord["accounts"]> {
-  const by = new Map<string, { name: string; new: number; updated: number; removed: number }>();
-  const at = (aid: string) => {
-    const row = by.get(aid) ?? { name: accountLabel(cfg, aid), new: 0, updated: 0, removed: 0 };
-    by.set(aid, row);
-    return row;
-  };
-  for (const a of p.new) at(a.accountId).new++;
-  for (const [r] of p.updates) at(r.account_id).updated++;
-  for (const r of p.voids) at(r.account_id).removed++;
-  return [...by.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export function summary(p: Plan, f: FetchResult, s?: PushStats): string {

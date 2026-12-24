@@ -26,8 +26,7 @@ To update, install the zip from the newer release. See the [changelog](CHANGELOG
 2. **Connections:** enter the owner's initials, click **Connect**, and log in through the link. The page notices when you finish.
 3. **Accounts:** turn on the accounts to sync, and pick an existing Wealthfolio account or **New** for each.
 4. **Sync:** run **Dry run**, review it, then click **Push to Wealthfolio**.
-5. **Daily sync:** runs once a day after a set time while Wealthfolio is open, and stops to ask when a decision is needed.
-6. **Backup:** make a full backup (recommended) or a connections backup, or restore one.
+5. **Backup:** make a full backup (recommended) or a connections backup, or restore one.
 
 > **Back up your Wealthfolio data before the first Production push.** A push adds, updates and deletes activities it created. Rows you edited, or that existed before, are never changed. A change to only the notes, tax, subtype or transfer link does not count as an edit. Try a Sandbox profile first.
 

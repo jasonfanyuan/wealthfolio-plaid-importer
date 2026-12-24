@@ -2,14 +2,7 @@ import type { HostAPI } from '@wealthfolio/addon-sdk';
 import { type AccountCfg, arrayOf, type CloseCache, isString, itemAt, MemoryLedger, shape, type PlaidEnv, type SecurityOverride } from '../importer';
 
 export type Api = HostAPI;
-export interface Daily { on: boolean; time: string }
-export interface Settings { env: PlaidEnv; daily?: { time: string } }
-export interface RunRecord {
-  time: string; status: "ok" | "stopped" | "failed"; message: string; goto?: "connections" | "sync" | undefined;
-  accounts?: { name: string; new: number; updated: number; removed: number }[];
-  totals?: { new: number; updated: number; removed: number; categorized: number; failed: number };
-}
-export interface AutoRun { done?: string; tried?: string; runs?: RunRecord[] }
+export interface Settings { env: PlaidEnv }
 export interface Remap { full: string[]; dropped: Record<string, string[]> }
 export interface ItemMeta { owner: string; institution_name: string; institution_id?: string | null | undefined; products?: string[] | undefined;
   env?: string;
@@ -18,7 +11,7 @@ export interface ItemMeta { owner: string; institution_name: string; institution
   missing?: string[] | undefined;
   created?: string }
 
-const KEYS = { dailyOn: "daily_on", clientId: "plaid_client_id", secret: (env: PlaidEnv) => `plaid_secret_${env}`, token: (id: string) => `token_${id}` };
+const KEYS = { clientId: "plaid_client_id", secret: (env: PlaidEnv) => `plaid_secret_${env}`, token: (id: string) => `token_${id}` };
 
 const PART = 50_000;
 type Head = { parts: string[] };
@@ -46,8 +39,6 @@ export function split(s: string, size = PART): string[] {
 }
 
 export class Store {
-  private dailyWrites: Promise<void> = Promise.resolve();
-
   constructor(private api: Api) {}
 
   private head(v: string | null): Head | null {
@@ -90,19 +81,6 @@ export class Store {
 
   settings() { return this.json<Settings>("settings", { env: "sandbox" }); }
   saveSettings(s: Settings) { return this.put("settings", s); }
-  async daily(settings?: Settings): Promise<Daily> {
-    const [on, s] = await Promise.all([this.api.secrets.get(KEYS.dailyOn), settings ?? this.settings()]);
-    return { on: on === "on", time: s.daily?.time ?? "07:00" };
-  }
-  saveDaily(d: Daily): Promise<void> {
-    const write = this.dailyWrites.then(() => this.writeDaily(d));
-    this.dailyWrites = write.catch(() => undefined);
-    return write;
-  }
-  private async writeDaily(d: Daily) {
-    await this.api.secrets.set(KEYS.dailyOn, d.on ? "on" : "off");
-    await this.saveSettings({ ...(await this.settings()), daily: { time: d.time } });
-  }
   items(env: PlaidEnv) { return this.json<Record<string, ItemMeta>>(`items_${env}`, {}); }
   saveItems(env: PlaidEnv, v: Record<string, ItemMeta>) { return this.put(`items_${env}`, v); }
   accounts(env: PlaidEnv) { return this.json<Record<string, AccountCfg>>(`accounts_${env}`, {}); }
@@ -117,10 +95,6 @@ export class Store {
   savePrices(c: CloseCache) { return this.put("prices", c); }
   lastSync(env: PlaidEnv) { return this.json<{ time: string; message: string } | null>(`last_${env}`, null); }
   saveLastSync(env: PlaidEnv, message: string) { return this.put(`last_${env}`, { time: new Date().toISOString(), message }); }
-  autoRun(env: PlaidEnv) { return this.json<AutoRun>(`auto_${env}`, {}); }
-  saveAutoRun(env: PlaidEnv, v: AutoRun) { return this.put(`auto_${env}`, v); }
-  dailyLock(env: PlaidEnv) { return this.json<{ id: string; at: string } | null>(`daily_lock_${env}`, null); }
-  saveDailyLock(env: PlaidEnv, v: { id: string; at: string } | null) { return this.put(`daily_lock_${env}`, v); }
 
   async keys(env: PlaidEnv) {
     return { clientId: await this.api.secrets.get(KEYS.clientId), secret: await this.api.secrets.get(KEYS.secret(env)) };

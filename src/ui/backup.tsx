@@ -39,7 +39,7 @@ function MakeBackup({ engine, env, busy: { busy, run } }: { engine: Engine; env:
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-lg">Step 6: Back up</CardTitle>
+        <CardTitle className="text-lg">Step 5: Back up</CardTitle>
         <CardDescription>A backup holds your access tokens. Anyone with the access tokens and your Plaid client ID and secret can read your account data. The backup does not hold the Plaid keys. Keep it in a password manager.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3 md:grid-cols-2">

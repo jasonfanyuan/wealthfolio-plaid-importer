@@ -4,7 +4,7 @@ import { BASE, freshWealthfolio, type WealthfolioOptions } from "./wealthfolio";
 
 const NETWORK = "**/api/v1/addons/plaid-importer/network/request";
 
-export async function routePlaid(page: Page, plaid: FakePlaid) {
+async function routePlaid(page: Page, plaid: FakePlaid) {
   await page.route(NETWORK, async (route) => {
     const { request } = route.request().postDataJSON() as { request: { url: string; body?: string } };
     const url = new URL(request.url);
@@ -41,7 +41,7 @@ export class Addon {
     await expect(this.frame.getByRole("button", { name: /Setup/ })).toBeVisible({ timeout: 30_000 });
   }
 
-  async step(name: "Setup" | "Connections" | "Accounts" | "Sync" | "Daily sync" | "Backup") {
+  async step(name: "Setup" | "Connections" | "Accounts" | "Sync" | "Backup") {
     await this.frame.getByRole("button", { name: new RegExp(`^\\S*\\s*${name}$`) }).click();
   }
 

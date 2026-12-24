@@ -24,7 +24,7 @@ A 401(k) collective trust or a DAF pool has no ticker that Wealthfolio can price
 - quantity × ratio, price ÷ ratio. Amounts and cost basis do not change.
 - A new ratio also rewrites pushed rows that Plaid no longer sends. The ledger keeps the ratio used for each row.
 
-Wealthfolio has no index data, so pick an ETF such as `VOO`. If Yahoo has no close for the date you type, the closest date is used. Each dry run compares the ratio with the newest price your institution reports and proposes a new one. The daily sync applies a change of 5% or less; a bigger change waits for you.
+Wealthfolio has no index data, so pick an ETF such as `VOO`. If Yahoo has no close for the date you type, the closest date is used. Each dry run compares the ratio with the newest price your institution reports and proposes a new one. A new ratio waits for you to confirm it.
 
 ## Brokerage windows
 
@@ -34,16 +34,16 @@ A retirement plan can hold part of its money in a self-directed brokerage window
 
 | What | Where |
 |---|---|
-| Plaid client ID, secrets, access tokens, the daily sync switch | Addon secrets, through the addon SDK: Wealthfolio's secret store. Never synced to other devices |
+| Plaid client ID, secrets, access tokens | Addon secrets, through the addon SDK: Wealthfolio's secret store. Never synced to other devices |
 | Connections, account and securities settings, ledger, cached prices, last sync | Addon storage, one set per Plaid environment |
 
-Addon storage caps each value at about 250 KB, so large values are split into parts (D33). Step 6, **Backup**, writes all of it, with the tokens, as one JSON file.
+Addon storage caps each value at about 250 KB, so large values are split into parts (D33). Step 5, **Backup**, writes all of it, with the tokens, as one JSON file.
 
 ## Code layout
 
 - `src/importer/`: the pure importer: mapping, planner, push, Plaid client, prices and naming. It imports neither the addon SDK nor React; `test/boundary.test.ts` fails if it does.
-- `src/engine/`: everything without React: storage, connections, dry run, push, daily sync, repairs. `writer.ts` writes through the addon SDK.
-- `src/ui/`: the six steps. `src/index.tsx` registers the page and the daily sync timer.
+- `src/engine/`: everything without React: storage, connections, dry run, push, repairs. `writer.ts` writes through the addon SDK.
+- `src/ui/`: the five steps. `src/index.tsx` registers the page.
 
 See BUILD.md section 5.1 for each file.
 
@@ -82,6 +82,5 @@ To try the addon by hand in Docker:
 2. Run `pnpm wf:install` after each change. It builds the zip and installs it. Reload the page.
 3. Run `pnpm wf:down` to stop it, or `pnpm wf:reset` to delete its data.
 
-The daily sync runs only while Wealthfolio is open: the timer is in the addon, not in a background service. Here that means a browser tab. The on/off switch is a secret, so it applies to every browser that opens this server. When several are open, only one runs it.
 
 The CI workflow (`.github/workflows/ci.yml`) runs the type check, tests and bundle on every push and pull request, and the browser tests in a second job. Pushing a `vX.Y.Z` tag runs the Release workflow, which publishes the zip as a GitHub release (see [CONTRIBUTING.md](../CONTRIBUTING.md)).

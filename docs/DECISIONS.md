@@ -68,6 +68,7 @@ One ADR per decision. The goal, research facts and build record are in [BUILD.md
 | D63 | Plan contributions are external | [0064-plan-contributions-are-external](decisions/0064-plan-contributions-are-external.md) |
 | D64 | Add missing products | [0065-add-missing-products](decisions/0065-add-missing-products.md) |
 | D65 | Payee and statement text | [0066-payee-and-statement-text](decisions/0066-payee-and-statement-text.md) |
+| D66 | No daily sync | [0067-no-daily-sync](decisions/0067-no-daily-sync.md) |
 | D57 | Feedback in place | [0058-feedback-in-place](decisions/0058-feedback-in-place.md) |
 
 ADR 0002 (no `contributes` in the manifest) is part of D34.

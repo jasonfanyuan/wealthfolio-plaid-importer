@@ -90,18 +90,6 @@ test.describe("on a phone", () => {
     await expect(addon.frame.getByText("Push would make:")).toBeVisible({ timeout: 60_000 });
     await fits("Sync");
 
-    await go("Daily sync");
-    await addon.frame.getByRole("switch").click();
-    const last = addon.frame.getByText(/^Last run: /);
-    for (let i = 0; i < 2; i++) {
-      const before = await last.textContent();
-      await addon.frame.getByRole("button", { name: "Run now" }).click();
-      await expect(last).not.toHaveText(required(before, "last run text"), { timeout: 60_000 });
-    }
-    await fits("Daily sync");
-    const message = addon.frame.locator("div[data-slot=card]", { hasText: "Recent runs" }).locator("td").last();
-    expect(required(await message.boundingBox(), "message box").width).toBeGreaterThan(200);
-
     await go("Backup");
     await addon.frame.getByRole("button", { name: /Make full backup/ }).click();
     await expect(addon.frame.getByText("Full backup ready")).toBeVisible();

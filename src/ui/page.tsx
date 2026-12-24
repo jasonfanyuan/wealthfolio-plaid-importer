@@ -8,7 +8,7 @@ import { host, msg, Problem, type Step, TITLE } from './common';
 import { Setup } from './setup';
 import { Connections } from './connections';
 import { Accounts, type SpendingOff } from './accounts';
-import { Daily, Sync } from './sync';
+import { Sync } from './sync';
 import { Backup } from './backup';
 
 const toastError = (e: unknown) => host.ctx?.api.toast.error(msg(e));
@@ -31,10 +31,10 @@ function PlaidImporter({ ctx }: { ctx: AddonContext }) {
       const s = await engine.store.settings();
       const k = await engine.store.keys(s.env);
       setDone({ setup: Boolean(k.clientId && k.secret), connections: Object.keys(await engine.store.items(s.env)).length > 0,
-        accounts: ready, sync: Boolean(await engine.store.lastSync(s.env)), daily: (await engine.store.daily()).on });
+        accounts: ready, sync: Boolean(await engine.store.lastSync(s.env)) });
     })().catch(toastError);
   }, [engine, env, step, version, tick, ready]);
-  useEffect(() => { if (!ready && (step === 'sync' || step === 'daily')) setStep('accounts'); }, [ready, step]);
+  useEffect(() => { if (!ready && step === 'sync') setStep('accounts'); }, [ready, step]);
   useEffect(() => {
     (async () => {
       setEnv((await engine.store.settings()).env);
@@ -64,7 +64,7 @@ function PlaidImporter({ ctx }: { ctx: AddonContext }) {
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
           <Tabs value={step} onValueChange={(v: string) => { if (isStep(v)) go(v); }}>
             <div className="py-2">
-              <Stepper step={step} done={done} locked={ready ? {} : { sync: LOCKED, daily: LOCKED }} onStep={go} />
+              <Stepper step={step} done={done} locked={ready ? {} : { sync: LOCKED }} onStep={go} />
             </div>
             <TabsContent value="setup"><Setup engine={engine} env={env} onEnv={(e) => void changeEnv(e)} /></TabsContent>
             <TabsContent value="connections">
@@ -74,7 +74,6 @@ function PlaidImporter({ ctx }: { ctx: AddonContext }) {
               <Accounts engine={engine} env={env} version={version} onChange={bumpTick} onSpendingOff={setSpendingOff} />
             </TabsContent>
             <TabsContent value="sync"><Sync engine={engine} env={env} onStep={go} /></TabsContent>
-            <TabsContent value="daily"><Daily engine={engine} env={env} onStep={go} /></TabsContent>
             <TabsContent value="backup">
               <Backup engine={engine} env={env} ready={ready} onChange={() => setVersion((v) => v + 1)} />
             </TabsContent>
@@ -116,8 +115,7 @@ function SpendingOffDialog({ leaving, spendingOff, onStay, onContinue }: { leavi
     </Dialog>
   );
 }
-const STEPS: [Step, string][] = [['setup', 'Setup'], ['connections', 'Connections'], ['accounts', 'Accounts'], ['sync', 'Sync'],
-  ['daily', 'Daily sync'], ['backup', 'Backup']];
+const STEPS: [Step, string][] = [['setup', 'Setup'], ['connections', 'Connections'], ['accounts', 'Accounts'], ['sync', 'Sync'], ['backup', 'Backup']];
 const isStep = (s: string): s is Step => STEPS.some(([k]) => k === s);
 
 function Stepper({ step, done, locked, onStep }: { step: Step; done: Partial<Record<Step, boolean>>; locked: Partial<Record<Step, string>>;
