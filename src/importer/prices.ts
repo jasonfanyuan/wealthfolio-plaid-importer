@@ -12,7 +12,7 @@ const isChartResult = shape<ChartResult>({
   timestamp: nullable(arrayOf(isNumber)), indicators: shape<ChartResult["indicators"]>({ quote: arrayOf(isQuote) }),
 });
 
-const LOOKBACK_DAYS = 7;
+const LOOKBACK_DAYS = 6;
 export type CloseCache = Record<string, Record<string, string>>;
 export type CloseFetch = (sym: string, start: string, end: string) => Promise<Record<string, string>>;
 class NotFound extends Error {}

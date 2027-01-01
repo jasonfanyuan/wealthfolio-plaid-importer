@@ -1,5 +1,6 @@
 import { D, type Dec, dec, EPS, ZERO } from "./dec";
 import { Activity, CASH_IN, CASH_OUT, POSITION_SIGN } from "./models";
+import { addDays, ANCHOR_DAYS } from "./plan";
 
 export interface Existing {
   id: string; accountId: string; date: string; type: string; symbol: string | null;
@@ -78,7 +79,7 @@ export function findAdoptions(acts: Activity[], existing: Existing[], wf: WfAcco
   }
   const inAccount = index(pool, (e) => [e.accountId]);
   for (const a of rest.filter((x) => x.plaidId.startsWith("opening:"))) {
-    const adoption = openingAdoption(a, inAccount, wf);
+    const adoption = openingAdoption(a, inAccount, wf, used);
     if (adoption) out.set(a.plaidId, adoption);
   }
   return acts.map((a) => out.get(a.plaidId) ?? make(a, "new", null));
@@ -94,10 +95,14 @@ function sameDayMatch(a: Activity, sameDay: Existing[]): { hit: Existing; how: H
   return similar ? { hit: similar, how: "similar" } : null;
 }
 
-function openingAdoption(a: Activity, inAccount: Map<string, Existing[]>, wf: WfAccount): Adoption | null {
+function openingAdoption(a: Activity, inAccount: Map<string, Existing[]>, wf: WfAccount,
+  matched: Set<string>): Adoption | null {
   const w = wf(a.accountId);
   if (!w || !a.symbol || !a.quantity) return null;
-  const parts = (inAccount.get(w) ?? []).filter((e) => !isOurs(e) && e.date < a.date && e.symbol && POSITION_SIGN[e.type]
+  const lastAnchored = addDays(a.date, ANCHOR_DAYS);
+  const alreadyHeld = (e: Existing) => e.date < a.date
+    || (e.type === "TRANSFER_IN" && e.date <= lastAnchored && !matched.has(e.id));
+  const parts = (inAccount.get(w) ?? []).filter((e) => !isOurs(e) && alreadyHeld(e) && e.symbol && POSITION_SIGN[e.type]
     && symbolRoot(e.symbol) === symbolRoot(a.symbol)).sort((x, y) => x.date.localeCompare(y.date));
   const held = parts.reduce((s, e) => s.plus((dec(e.quantity) ?? ZERO).abs().times(POSITION_SIGN[e.type] ?? 0)), ZERO);
   if (held.eq(0)) return null;
