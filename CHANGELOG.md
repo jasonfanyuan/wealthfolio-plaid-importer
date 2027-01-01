@@ -2,6 +2,18 @@
 
 Versions follow [semantic versioning](https://semver.org).
 
+## 0.2.1 - 2026-12-31
+
+Tested with Wealthfolio 3.12.0 and 3.14.1.
+
+### Fixed
+
+- A transfer in that you added by hand, dated up to 31 days after an opening position, now counts as already held. The opening is listed as Similar or Exact instead of New, so the shares are not added twice.
+
+### Changed
+
+- A day without a market close takes the close of up to 5 days before it, down from 6. With no close in that range, a vest has no price and is listed in the to-do report, and you type its price.
+
 ## 0.2.0 - 2026-12-23
 
 Tested with Wealthfolio 3.12.0 and 3.14.0.

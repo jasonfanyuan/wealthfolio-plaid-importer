@@ -47,6 +47,13 @@ test("opening that equals what the account already holds is exact; a different a
   expect(itemAt(findAdoptions([open], [ex("e3", { date: "2024-03-01" })], wf), 0).how).toBe("new");
 });
 
+test("a transfer-in dated shortly after an opening counts as already held", () => {
+  const open = act("opening:A:VTI", { date: "2024-11-07", quantity: D(10), activityType: "TRANSFER_IN" });
+  const later = ex("e1", { date: "2024-11-09", type: "TRANSFER_IN", quantity: "11" });
+  expect(itemAt(findAdoptions([open], [later], wf), 0)).toMatchObject({ how: "similar", decision: "discard", held: "11" });
+  expect(itemAt(findAdoptions([open], [{ ...later, date: "2024-12-09" }], wf), 0).how).toBe("new");
+});
+
 test("an account emptied in Wealthfolio is forgotten, with its Item's cursor; others are kept", () => {
   const led = new MemoryLedger({});
   led.record(act("p1"), "w1");

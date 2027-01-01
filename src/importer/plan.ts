@@ -12,7 +12,7 @@ import { atCurrentRatio, convert, stampRatios } from "./tracking";
 import { MAX_DAYS, matchTransfers } from "./transfers";
 
 export const HISTORY_DAYS = 729;
-const ANCHOR_DAYS = 31;
+export const ANCHOR_DAYS = 31;
 export const OVERLAP_DAYS = 14;
 export const BLOCKING_ITEM_ERRORS = new Set(["ITEM_LOGIN_REQUIRED", "ITEM_LOCKED", "ACCESS_NOT_GRANTED",
   "INVALID_CREDENTIALS", "USER_SETUP_REQUIRED", "MFA_NOT_SUPPORTED", "NO_ACCOUNTS"]);

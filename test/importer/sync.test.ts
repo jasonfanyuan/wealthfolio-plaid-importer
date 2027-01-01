@@ -4,7 +4,7 @@ import type { Ledger } from "../../src/importer";
 const ledgerRow = (state: Ledger, id: string) => required(state.get(id), id);
 import { describe, expect, test } from "vitest";
 import {
-  Activity, D, type ImportRow, type ItemData, MemoryLedger, openingDay, plan, push, type PlaidHolding,
+  Activity, Closes, D, type ImportRow, type ItemData, MemoryLedger, openingDay, plan, push, type PlaidHolding,
   type Dec, type PlaidInvestmentTransaction, type PlaidSecurity, type PlaidTransaction,
   toImportRow, type Update, type Writer,
 } from "../../src/importer";
@@ -327,4 +327,9 @@ describe("fetch", () => {
     expect(String(change(p, "opening:brk:VOO").unitPrice)).toBe("480");
     expect(p.reviews.find((r) => r.reason === "opening cost basis missing")?.detail).toBe("VOO: priced at 480 (kept from the last push)");
   });
+});
+
+test("a saved close counts for up to 5 days after it, then the day has no price", () => {
+  const closes = new Closes({ VTI: { "2026-04-02": "90" } }, () => Promise.resolve({}), TODAY);
+  expect([closes.close("VTI", "2026-04-07"), closes.close("VTI", "2026-04-08")]).toEqual([D(90), null]);
 });
